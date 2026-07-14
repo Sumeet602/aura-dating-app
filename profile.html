@@ -335,8 +335,9 @@
         renderPhotos();
         document.getElementById('display-name').textContent = p.name || 'You';
         document.getElementById('profile-avatar').src = photos[0] || `https://i.pravatar.cc/200?u=${getUserId()}`;
+        const validLookingFor = ['everyone', 'woman', 'man', 'non-binary', 'lgbtq'];
         document.getElementById('f-gender').value = p.gender || 'other';
-        document.getElementById('f-looking-for').value = p.looking_for || 'everyone';
+        document.getElementById('f-looking-for').value = validLookingFor.includes(p.looking_for) ? p.looking_for : 'everyone';
         isVerified = !!p.id_verified;
         renderVerifyBadge(p);
         renderVerifySection(p);

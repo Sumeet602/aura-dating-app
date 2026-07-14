@@ -71,6 +71,8 @@ async function getDb() {
   const profileCount = get('SELECT COUNT(*) as c FROM profiles');
   if (!profileCount || profileCount.c === 0) {
     seedDemoProfiles();
+  } else {
+    ensureMinimumWomenProfiles(15);
   }
 
   save();
@@ -101,6 +103,19 @@ function seedDemoProfiles() {
     { name: 'Nadia',    age: 25, city: 'Amsterdam',   img: 'https://images.unsplash.com/photo-1521146764736-56c929d59c83?w=400&h=500&fit=crop&crop=face',    tags: ['Art','Cycling','Coffee'],       bio: 'Cycling through life one canal at a time 🚲', gender: 'woman' },
     { name: 'Carlos',   age: 28, city: 'Madrid',      img: 'https://images.unsplash.com/photo-1504257432389-52343af06ae3?w=400&h=500&fit=crop&crop=face',    tags: ['Football','Cooking','Music'],   bio: 'Chef who plays football on weekends ⚽',    gender: 'man' },
     { name: 'Hana',     age: 23, city: 'Seoul',       img: 'https://images.unsplash.com/photo-1513097633097-329a3a64e0d4?w=400&h=500&fit=crop&crop=face',      tags: ['Kpop','Fashion','Travel'],      bio: 'K-pop fan with a passion for fashion 💅',  gender: 'non-binary' },
+    { name: 'Olivia',   age: 24, city: 'London',      img: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=400&h=500&fit=crop&crop=face',     tags: ['Baking','Hiking','Travel'],    bio: 'Baker and weekend hiker 🥐',                 gender: 'woman' },
+    { name: 'Emma',     age: 26, city: 'Dublin',      img: 'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=400&h=500&fit=crop&crop=face',     tags: ['Music','Yoga','Books'],      bio: 'Singer and yoga enthusiast 🎶',            gender: 'woman' },
+    { name: 'Grace',    age: 25, city: 'Lisbon',      img: 'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=400&h=500&fit=crop&crop=face',     tags: ['Photography','Coffee','Design'], bio: 'Designer who loves coffee and photos ☕',    gender: 'woman' },
+    { name: 'Sabrina',  age: 27, city: 'Rome',        img: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&h=500&fit=crop&crop=face',    tags: ['Art','Food','Travel'],          bio: 'Painter & pasta lover 🎨',                 gender: 'woman' },
+    { name: 'Ava',      age: 24, city: 'Austin',      img: 'https://images.unsplash.com/photo-1501004318641-b39e6451bec6?w=400&h=500&fit=crop&crop=face',    tags: ['Brunch','Yoga','Design'],      bio: 'Creative with a passion for brunch spots 🥐', gender: 'woman' },
+    { name: 'Bella',    age: 25, city: 'Seattle',     img: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=400&h=500&fit=crop&crop=face',    tags: ['Coffee','Hiking','Books'],      bio: 'Coffee shop regular and mountain lover ☕',   gender: 'woman' },
+    { name: 'Diana',    age: 26, city: 'Rome',        img: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&h=500&fit=crop&crop=face',    tags: ['Art','Wine','Travel'],         bio: 'Artist and wine explorer 🍷',                    gender: 'woman' },
+    { name: 'Elena',    age: 24, city: 'Milan',       img: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=400&h=500&fit=crop&crop=face',    tags: ['Fashion','Design','Travel'],    bio: 'Fashion student with a love for city style 👗', gender: 'woman' },
+    { name: 'Fiona',    age: 28, city: 'Dublin',      img: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400&h=500&fit=crop&crop=face',    tags: ['Music','Running','Coffee'],     bio: 'Runner who lives for live music 🎶',         gender: 'woman' },
+    { name: 'Gigi',     age: 27, city: 'Paris',       img: 'https://images.unsplash.com/photo-1502767089025-6572583495b9?w=400&h=500&fit=crop&crop=face',    tags: ['Makeup','Art','Yoga'],         bio: 'Beauty blogger and yoga lover 💄',               gender: 'woman' },
+    { name: 'Harper',   age: 25, city: 'Toronto',     img: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&h=500&fit=crop&crop=face',    tags: ['Books','Tea','Design'],        bio: 'Book lover with exceptional style 📚',       gender: 'woman' },
+    { name: 'Jade',     age: 23, city: 'Berlin',      img: 'https://images.unsplash.com/photo-1521146764736-56c929d59c83?w=400&h=500&fit=crop&crop=face',    tags: ['Photography','Travel','Coffee'],bio: 'Photography graduate chasing city light 📸',     gender: 'woman' },
+    { name: 'Lila',     age: 24, city: 'Barcelona',   img: 'https://images.unsplash.com/photo-1513097633097-329a3a64e0d4?w=400&h=500&fit=crop&crop=face',    tags: ['Dance','Art','Food'],          bio: 'Dancer with a love for tapas and art 💃',      gender: 'woman' },
   ];
   const hash = bcrypt.hashSync('demo1234', 10);
   for (const u of demos) {
@@ -112,6 +127,51 @@ function seedDemoProfiles() {
         [row.id, u.name, u.age, u.city, u.bio, u.img, JSON.stringify(u.tags), JSON.stringify([u.img]), u.gender]
       );
     } catch (_) { /* skip duplicates */ }
+  }
+  save();
+}
+
+function ensureMinimumWomenProfiles(minCount) {
+  const existing = get(`SELECT COUNT(*) as c FROM profiles WHERE gender = 'woman'`);
+  const count = existing?.c || 0;
+  if (count >= minCount) return;
+
+  const women = [
+    { name: 'Sofia', age: 26, city: 'New York', img: 'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=400&h=500&fit=crop&crop=face', tags: ['Art','Travel','Coffee'], bio: 'Art lover and world traveler ✈️' },
+    { name: 'Priya', age: 24, city: 'Toronto', img: 'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=400&h=500&fit=crop&crop=face', tags: ['Books','Cooking','Yoga'], bio: 'Bookworm who loves to cook 📚' },
+    { name: 'Amara', age: 27, city: 'Lagos', img: 'https://images.unsplash.com/photo-1523824921871-d6f1a15151f1?w=400&h=500&fit=crop&crop=face', tags: ['Fashion','Dance','Tech'], bio: 'Fashion designer & tech enthusiast 💃' },
+    { name: 'Isabella', age: 25, city: 'Barcelona', img: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400&h=500&fit=crop&crop=face', tags: ['Food','Hiking','Cinema'], bio: 'Foodie who hikes on weekends 🏔️' },
+    { name: 'Zara', age: 26, city: 'Dubai', img: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=400&h=500&fit=crop&crop=face', tags: ['Luxury','Fitness','Music'], bio: 'Fitness coach with a love for music 🎵' },
+    { name: 'Mia', age: 22, city: 'Paris', img: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&h=500&fit=crop&crop=face', tags: ['Fashion','Art','Coffee'], bio: 'Parisian art student ☕' },
+    { name: 'Chloe', age: 25, city: 'Melbourne', img: 'https://images.unsplash.com/photo-1502767089025-6572583495b9?w=400&h=500&fit=crop&crop=face', tags: ['Yoga','Nature','Reading'], bio: 'Yoga teacher who loves the outdoors 🌿' },
+    { name: 'Aria', age: 24, city: 'Los Angeles', img: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&h=500&fit=crop&crop=face', tags: ['Yoga','Music','Beach'], bio: 'Sunset chaser and yoga addict 🌅' },
+    { name: 'Nadia', age: 25, city: 'Amsterdam', img: 'https://images.unsplash.com/photo-1521146764736-56c929d59c83?w=400&h=500&fit=crop&crop=face', tags: ['Art','Cycling','Coffee'], bio: 'Cycling through life one canal at a time 🚲' },
+    { name: 'Olivia', age: 24, city: 'London', img: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=400&h=500&fit=crop&crop=face', tags: ['Baking','Hiking','Travel'], bio: 'Baker and weekend hiker 🥐' },
+    { name: 'Emma', age: 26, city: 'Dublin', img: 'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=400&h=500&fit=crop&crop=face', tags: ['Music','Yoga','Books'], bio: 'Singer and yoga enthusiast 🎶' },
+    { name: 'Grace', age: 25, city: 'Lisbon', img: 'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=400&h=500&fit=crop&crop=face', tags: ['Photography','Coffee','Design'], bio: 'Designer who loves coffee and photos ☕' },
+    { name: 'Sabrina', age: 27, city: 'Rome', img: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&h=500&fit=crop&crop=face', tags: ['Art','Food','Travel'], bio: 'Painter & pasta lover 🎨' },
+    { name: 'Ava', age: 24, city: 'Austin', img: 'https://images.unsplash.com/photo-1501004318641-b39e6451bec6?w=400&h=500&fit=crop&crop=face', tags: ['Brunch','Yoga','Design'], bio: 'Creative with a passion for brunch spots 🥐' },
+    { name: 'Bella', age: 25, city: 'Seattle', img: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=400&h=500&fit=crop&crop=face', tags: ['Coffee','Hiking','Books'], bio: 'Coffee shop regular and mountain lover ☕' },
+    { name: 'Diana', age: 26, city: 'Rome', img: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&h=500&fit=crop&crop=face', tags: ['Art','Wine','Travel'], bio: 'Artist and wine explorer 🍷' },
+    { name: 'Elena', age: 24, city: 'Milan', img: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=400&h=500&fit=crop&crop=face', tags: ['Fashion','Design','Travel'], bio: 'Fashion student with a love for city style 👗' },
+    { name: 'Fiona', age: 28, city: 'Dublin', img: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400&h=500&fit=crop&crop=face', tags: ['Music','Running','Coffee'], bio: 'Runner who lives for live music 🎶' },
+    { name: 'Gigi', age: 27, city: 'Paris', img: 'https://images.unsplash.com/photo-1502767089025-6572583495b9?w=400&h=500&fit=crop&crop=face', tags: ['Makeup','Art','Yoga'], bio: 'Beauty blogger and yoga lover 💄' },
+    { name: 'Harper', age: 25, city: 'Toronto', img: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&h=500&fit=crop&crop=face', tags: ['Books','Tea','Design'], bio: 'Book lover with exceptional style 📚' },
+    { name: 'Jade', age: 23, city: 'Berlin', img: 'https://images.unsplash.com/photo-1521146764736-56c929d59c83?w=400&h=500&fit=crop&crop=face', tags: ['Photography','Travel','Coffee'], bio: 'Photography graduate chasing city light 📸' },
+    { name: 'Lila', age: 24, city: 'Barcelona', img: 'https://images.unsplash.com/photo-1513097633097-329a3a64e0d4?w=400&h=500&fit=crop&crop=face', tags: ['Dance','Art','Food'], bio: 'Dancer with a love for tapas and art 💃' },
+  ];
+  const hash = require('bcryptjs').hashSync('demo1234', 10);
+  for (const u of women) {
+    try {
+      db.run('INSERT INTO users (email, password) VALUES (?, ?)', [`${u.name.toLowerCase()}@aura.demo`, hash]);
+      const row = get('SELECT last_insert_rowid() as id');
+      db.run(
+        'INSERT INTO profiles (id, name, age, city, bio, photo_url, tags, photos, gender) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [row.id, u.name, u.age, u.city, u.bio, u.img, JSON.stringify(u.tags), JSON.stringify([u.img]), 'woman']
+      );
+    } catch (_) {
+      continue;
+    }
   }
   save();
 }

@@ -100,8 +100,6 @@
       <button class="filter-pill" data-gender="woman">👩 Women</button>
       <button class="filter-pill" data-gender="man">👨 Men</button>
       <button class="filter-pill" data-gender="non-binary">🌸 Non-binary</button>
-      <button class="filter-pill" data-gender="transgender">⚧ Trans</button>
-      <button class="filter-pill" data-gender="genderfluid">💜 Genderfluid</button>
       <button class="filter-pill rainbow" data-gender="lgbtq">🏳️‍🌈 LGBTQ+</button>
     </div>
 
@@ -137,12 +135,23 @@
     let currentIndex = 0;
     let cards = [];
     let activeGender = 'everyone'; // will be overridden by user's looking_for
+    let lastLoadError = '';
+    const validFilters = ['everyone', 'woman', 'man', 'non-binary', 'lgbtq', 'transgender', 'genderfluid'];
+
+    function normalizeDashboardFilter(filter) {
+      const value = String(filter || '').toLowerCase().trim();
+      if (['transgender', 'genderfluid', 'lgbtq', 'non-binary'].includes(value)) return 'lgbtq';
+      if (['woman', 'women', 'female', 'girl', 'girls'].includes(value)) return 'woman';
+      if (['man', 'men', 'male', 'guy', 'guys'].includes(value)) return 'man';
+      return 'everyone';
+    }
 
     // ── 1. Load user preference, set active pill, then load profiles ──
     async function init() {
       try {
         const me = await apiFetch('GET', '/profiles/me');
         activeGender = me.looking_for || 'everyone';
+        if (!validFilters.includes(activeGender)) activeGender = 'everyone';
       } catch { /* keep default */ }
 
       // Highlight the matching pill (or none if no match)
@@ -168,7 +177,8 @@
     async function loadProfiles() {
       document.getElementById('swipe-stack').innerHTML = '<div class="empty-deck"><div class="emoji">✨</div><p>Loading profiles...</p></div>';
       try {
-        const qs = activeGender !== 'everyone' ? `?gender=${encodeURIComponent(activeGender)}` : '';
+        const filter = normalizeDashboardFilter(activeGender);
+        const qs = filter !== 'everyone' ? `?gender=${encodeURIComponent(filter)}` : '';
         const data = await apiFetch('GET', `/profiles${qs}`);
         profiles = (data || []).map(p => ({
           id: p.id,
@@ -179,9 +189,11 @@
           tags: Array.isArray(p.tags) ? p.tags : [],
           match: Math.floor(Math.random() * 15) + 85
         }));
-      } catch {
+      } catch (err) {
         profiles = [];
+        lastLoadError = err?.message || 'Unable to load profiles';
       }
+      currentIndex = Math.min(currentIndex, profiles.length);
       renderStack();
     }
 
@@ -207,10 +219,14 @@
       const stack = document.getElementById('swipe-stack');
       stack.innerHTML = '';
       cards = [];
-      if (profiles.length === 0) {
+      if (profiles.length === 0 || currentIndex >= profiles.length) {
+        currentIndex = 0;
         const labels = { everyone: 'anyone', woman: 'women', man: 'men', 'non-binary': 'non-binary people', transgender: 'trans people', genderfluid: 'genderfluid people', lgbtq: 'LGBTQ+ people' };
         const label = labels[activeGender] || activeGender;
-        stack.innerHTML = `<div class="empty-deck"><div class="emoji">🌈</div><p>No ${label} to show right now.<br/><a href="/profile.html" style="color:#9d4eff">Update your preference</a> or check back later.</p></div>`;
+        const message = lastLoadError
+          ? `Error loading profiles: ${lastLoadError}.` 
+          : `No ${label} to show right now.`;
+        stack.innerHTML = `<div class="empty-deck"><div class="emoji">🌈</div><p>${message}<br/><a href="/profile.html" style="color:#9d4eff">Update your preference</a> or check back later.</p></div>`;
         return;
       }
       const visible = 3;
@@ -258,104 +274,56 @@
       function onEnd() {
         if (!isDragging) return;
         isDragging = false;
-        if (curX > 100) doSwipe('right', profile);
-        else if (curX < -100) doSwipe('left', profile);
-        else {
-          card.style.transition = 'transform 0.5s cubic-bezier(0.175,0.885,0.32,1.275)';
-          card.style.transform = 'translate(0,0) rotate(0deg)';
+        card.style.transition = 'transform 0.25s ease';
+        if (Math.abs(curX) > 140) {
+          const direction = curX > 0 ? 1 : -1;
+          card.style.transform = `translate(${direction * 1000}px, ${curY}px) rotate(${direction * 45}deg)`;
+          handleSwipe(profile, direction > 0 ? 'like' : 'nope');
+        } else {
+          card.style.transform = '';
           likeLabel.style.opacity = 0;
           nopeLabel.style.opacity = 0;
+          if (cards.length > 1) cards[1].style.transform = 'scale(0.94) translateY(14px)';
         }
-        curX = 0; curY = 0;
       }
       card.addEventListener('mousedown', onStart);
-      card.addEventListener('touchstart', onStart, { passive: false });
+      card.addEventListener('touchstart', onStart, { passive: true });
       window.addEventListener('mousemove', onMove);
       window.addEventListener('touchmove', onMove, { passive: false });
       window.addEventListener('mouseup', onEnd);
       window.addEventListener('touchend', onEnd);
     }
 
-    async function doSwipe(direction, profile) {
-      const card = cards[cards.length - 1];
-      const xOut = direction === 'right' ? window.innerWidth : -window.innerWidth;
-      card.style.transition = 'transform 0.45s ease-in, opacity 0.45s';
-      card.style.transform = `translate(${xOut}px, -80px) rotate(${direction === 'right' ? 30 : -30}deg)`;
-      card.style.opacity = '0';
-
-      let matched = false;
-      if (profile.id) {
-        try { const r = await apiFetch('POST', '/swipes', { swiped_id: profile.id, direction }); matched = r?.matched; } catch {}
-      } else if (direction === 'right') {
-        matched = Math.random() > 0.4;
+    async function handleSwipe(profile, action) {
+      try {
+        await apiFetch('POST', `/swipes`, { swiped_id: profile.id, direction: action });
+      } catch (err) {
+        console.warn('Swipe failed', err);
       }
-
-      setTimeout(() => {
-        currentIndex = (currentIndex + 1) % profiles.length;
-        if (matched && direction !== 'left') showMatch(profile);
-        else renderStack();
-      }, 450);
-    }
-
-    function showMatch(profile) {
-      lastMatchedProfile = profile;
-      document.getElementById('match-name').textContent = profile.name;
-      document.getElementById('match-overlay').classList.add('active');
-      startConfetti();
-      document.getElementById('match-msg-btn').onclick = () => {
-        if (profile.id) window.location.href = `/chat.html?match=${profile.id}&name=${encodeURIComponent(profile.name)}`;
-        else { closeMatch(); window.location.href = '/matches.html'; }
-      };
-    }
-
-    window.closeMatch = function() {
-      document.getElementById('match-overlay').classList.remove('active');
+      currentIndex++;
       renderStack();
-    };
+    }
 
     document.getElementById('swipe-left').addEventListener('click', () => {
-      if (!cards.length) return;
-      doSwipe('left', profiles[currentIndex]);
+      if (!profiles[currentIndex]) return;
+      handleSwipe(profiles[currentIndex], 'nope');
     });
     document.getElementById('swipe-right').addEventListener('click', () => {
-      if (!cards.length) return;
-      doSwipe('right', profiles[currentIndex]);
+      if (!profiles[currentIndex]) return;
+      handleSwipe(profiles[currentIndex], 'like');
     });
     document.getElementById('swipe-super').addEventListener('click', () => {
-      if (!cards.length) return;
-      const profile = profiles[currentIndex];
-      const card = cards[cards.length - 1];
-      card.style.transition = 'transform 0.45s ease-in, opacity 0.45s';
-      card.style.transform = 'translateY(-120vh) scale(1.1)';
-      card.style.opacity = '0';
-      if (profile.id) apiFetch('POST', '/swipes', { swiped_id: profile.id, direction: 'super' }).catch(() => {});
-      setTimeout(() => { currentIndex = (currentIndex + 1) % profiles.length; showMatch(profile); }, 450);
+      if (!profiles[currentIndex]) return;
+      handleSwipe(profiles[currentIndex], 'super');
     });
 
-    function startConfetti() {
-      const canvas = document.getElementById('confetti-canvas');
-      const ctx = canvas.getContext('2d');
-      canvas.width = window.innerWidth; canvas.height = window.innerHeight;
-      const pieces = [];
-      const colors = ['#9d4eff','#ff4fa0','#00e5ff','#ffd166','#22c55e'];
-      for (let i = 0; i < 100; i++) {
-        pieces.push({ x: Math.random() * canvas.width, y: -Math.random() * canvas.height * 0.5, w: Math.random() * 10 + 5, h: Math.random() * 5 + 3, color: colors[Math.floor(Math.random() * colors.length)], rot: Math.random() * Math.PI * 2, rotS: (Math.random() - 0.5) * 0.2, vx: (Math.random() - 0.5) * 4, vy: Math.random() * 3 + 2, op: 1 });
-      }
-      function draw() {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        pieces.forEach(p => {
-          ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.globalAlpha = p.op; ctx.fillStyle = p.color;
-          ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h); ctx.restore();
-          p.x += p.vx; p.y += p.vy; p.rot += p.rotS; p.vy += 0.08;
-          if (p.y > canvas.height * 0.8) p.op -= 0.02;
-        });
-        if (pieces.some(p => p.op > 0)) requestAnimationFrame(draw);
-        else ctx.clearRect(0, 0, canvas.width, canvas.height);
-      }
-      draw();
-    }
-
     init();
+
+    // Logout button
+    document.querySelector('[data-action="logout"]').addEventListener('click', () => {
+      localStorage.removeItem('aura_token');
+      window.location.href = '/login.html';
+    });
   </script>
 </body>
 </html>

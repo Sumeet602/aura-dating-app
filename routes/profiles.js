@@ -2,15 +2,32 @@ const router = require('express').Router();
 const { getDb, get, all, run } = require('../db');
 const auth = require('../middleware');
 
+function normalizePreference(value) {
+  if (!value) return 'everyone';
+  const map = {
+    everyone: 'everyone', all: 'everyone', any: 'everyone', anyone: 'everyone',
+    woman: 'woman', women: 'woman', female: 'woman', girl: 'woman', girls: 'woman',
+    man: 'man', men: 'man', male: 'man', guy: 'man', guys: 'man',
+    'non-binary': 'non-binary', nonbinary: 'non-binary', nb: 'non-binary', 'non binary': 'non-binary',
+    lgbtq: 'lgbtq', lgbt: 'lgbtq', queer: 'lgbtq', rainbow: 'lgbtq'
+  };
+  const normalized = map[String(value).toLowerCase().trim()];
+  return normalized || 'everyone';
+}
+
+const VALID_GENDERS = new Set(['man', 'woman', 'non-binary', 'transgender', 'genderfluid', 'other']);
+
 // GET /api/profiles — filtered by user's looking_for preference (or ?gender= override)
 router.get('/', auth, async (req, res) => {
   await getDb();
 
   // Determine gender filter: explicit query param > user's saved looking_for
-  let genderFilter = req.query.gender;
-  if (!genderFilter) {
+  let genderFilter;
+  if (req.query.gender !== undefined) {
+    genderFilter = normalizePreference(req.query.gender);
+  } else {
     const me = get('SELECT looking_for FROM profiles WHERE id = ?', [req.user.id]);
-    genderFilter = me?.looking_for || 'everyone';
+    genderFilter = normalizePreference(me?.looking_for || 'everyone');
   }
 
   const swiped = all('SELECT swiped_id FROM swipes WHERE swiper_id = ?', [req.user.id]).map(r => r.swiped_id);
@@ -21,15 +38,15 @@ router.get('/', auth, async (req, res) => {
   if (genderFilter === 'everyone') {
     profiles = all(`SELECT * FROM profiles WHERE id NOT IN (${placeholders})`, exclude);
   } else if (genderFilter === 'lgbtq') {
-    // LGBTQ+ = non-binary, transgender, genderfluid
+    // LGBTQ+ simplified to non-binary only (transgender/genderfluid filters removed)
     profiles = all(
-      `SELECT * FROM profiles WHERE id NOT IN (${placeholders}) AND gender IN ('non-binary','transgender','genderfluid')`,
+      `SELECT * FROM profiles WHERE id NOT IN (${placeholders}) AND gender IN ('non-binary')`,
       exclude
     );
   } else {
     profiles = all(
       `SELECT * FROM profiles WHERE id NOT IN (${placeholders}) AND gender = ?`,
-      [...exclude, genderFilter]
+      [...exclude, normalizePreference(genderFilter)]
     );
   }
 
@@ -57,6 +74,9 @@ router.put('/me', auth, async (req, res) => {
 
   // Validate photos max 5
   const photosArr = Array.isArray(photos) ? photos.slice(0, 5) : JSON.parse(current.photos || '[]');
+  const safeLookingFor = normalizePreference(looking_for ?? current.looking_for ?? 'everyone');
+  const requestedGender = String(gender ?? current.gender ?? 'other').toLowerCase().trim();
+  const safeGender = VALID_GENDERS.has(requestedGender) ? requestedGender : (current.gender || 'other');
 
   run(`UPDATE profiles SET name=?, age=?, city=?, bio=?, photo_url=?, tags=?, photos=?, gender=?, looking_for=? WHERE id=?`, [
     name ?? current.name,
@@ -66,8 +86,8 @@ router.put('/me', auth, async (req, res) => {
     photo_url ?? current.photo_url,
     tags ? JSON.stringify(tags) : current.tags,
     JSON.stringify(photosArr),
-    gender ?? current.gender ?? 'other',
-    looking_for ?? current.looking_for ?? 'everyone',
+    safeGender,
+    safeLookingFor,
     req.user.id
   ]);
   const updated = get('SELECT * FROM profiles WHERE id = ?', [req.user.id]);
